@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configurador ONU - CeltaTV (Texto Grande 15x10)</title>
+    
+    <!-- Configuración Tailwind -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script> tailwind.config = { darkMode: 'class' } </script>
+    
+    <!-- Iconos y Fuentes -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Librería QR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; transition: background-color 0.3s, color 0.3s; }
+        .drag-area { border: 2px dashed #cbd5e1; transition: all 0.3s ease; }
+        .drag-area.active { border-color: #2563eb; background-color: #eff6ff; }
+        .dark .drag-area { border-color: #475569; }
+        .dark .drag-area.active { border-color: #3b82f6; background-color: #1e293b; }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-900 transition-colors duration-300">
+
+    <!-- OVERLAY DE ÉXITO -->
+    <div id="successOverlay" class="fixed inset-0 z-50 flex items-center justify-center bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm hidden transition-opacity duration-500 opacity-0">
+        <div class="text-center">
+            <div class="mb-6 relative">
+                <div class="absolute inset-0 bg-blue-100 dark:bg-blue-900/30 rounded-full scale-150 animate-pulse opacity-50"></div>
+                <img src="logo.png" onerror="this.src='https://placehold.co/150x150/png?text=LOGO'" alt="Éxito" class="h-32 w-auto mx-auto relative z-10 animate-bounce-in object-contain">
+            </div>
+            <h2 class="text-3xl font-bold text-slate-800 dark:text-white mb-2 animate-slide-up">Generado con Éxito</h2>
+            <p class="text-slate-500 dark:text-slate-400 animate-slide-up">Preparando descarga...</p>
+            <div class="mt-8 animate-slide-up"><i class="fas fa-check-circle text-5xl text-green-500 shadow-xl rounded-full bg-white dark:bg-slate-800"></i></div>
+        </div>
+    </div>
+
+    <!-- MODAL PREGUNTA QR -->
+    <div id="qrModal" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm hidden animate-fade-in">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-8 max-w-md w-full mx-4 border border-gray-100 dark:border-slate-700">
+            <div class="text-center">
+                <div class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-indigo-100 dark:bg-indigo-900/50 mb-4">
+                    <i class="fas fa-qrcode text-3xl text-indigo-600 dark:text-indigo-400"></i>
+                </div>
+                <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-2">¿Imprimir Etiquetas WiFi?</h3>
+                <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">Generar hoja 15x10cm (Horizontal):<br>Izquierda: 2.4GHz | Derecha: 5GHz<br><strong>Texto Agrandado para mejor lectura.</strong></p>
+                <div class="flex space-x-3">
+                    <button onclick="closeQrModal()" class="flex-1 px-4 py-2 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium hover:bg-gray-200 transition-colors">No, cerrar</button>
+                    <button onclick="generateAndDownloadQR()" class="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-lg"><i class="fas fa-print mr-2"></i> Sí, Imprimir</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL VISTA PREVIA -->
+    <div id="previewModal" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-md hidden animate-fade-in">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-6 max-w-3xl w-full max-h-[90vh] mx-4 border border-gray-100 dark:border-slate-700 relative flex flex-col">
+            <button onclick="closePreviewModal()" class="absolute top-4 right-4 text-gray-500 hover:text-white transition-colors"><i class="fas fa-times text-xl"></i></button>
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-4 text-center flex-shrink-0">Vista Previa (15x10cm Texto Grande)</h3>
+            
+            <!-- Contenedor con scroll -->
+            <div id="previewContainer" class="bg-gray-100 dark:bg-slate-900 rounded-xl p-4 mb-6 flex justify-center overflow-auto flex-grow shadow-inner border border-gray-200 dark:border-slate-700">
+                <!-- Dimensiones CSS Pixel (96 DPI): 15cm ~ 567px, 10cm ~ 378px -->
+                <div id="htmlPreview" class="bg-white shadow-lg w-[567px] h-[378px] hidden flex-row relative">
+                    <!-- El contenido se inyecta dinámicamente -->
+                </div>
+            </div>
+
+            <div class="text-center hidden flex-shrink-0" id="localModeMsg">
+                <p class="text-xs text-orange-500 mb-4"><i class="fas fa-exclamation-triangle"></i> Modo Local: Usando renderizado HTML seguro.</p>
+            </div>
+
+            <div class="flex justify-center gap-3 flex-shrink-0">
+                <button onclick="closePreviewModal()" class="px-5 py-2 bg-slate-200 text-slate-700 rounded-xl font-bold hover:bg-slate-300 transition-colors">Cerrar</button>
+                <button onclick="downloadPngImage()" class="px-5 py-2 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700 transition-colors shadow-lg flex items-center"><i class="fas fa-download mr-2"></i> PNG</button>
+                <button onclick="printHtmlLayout()" class="px-5 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-colors shadow-lg flex items-center"><i class="fas fa-print mr-2"></i> Imprimir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contenedores Ocultos QR y Canvas -->
+    <div id="qrContainer24" style="display:none;"></div>
+    <div id="qrContainer5" style="display:none;"></div>
+    <!-- Canvas Ajustado a 96 DPI: 15cm = 567px, 10cm = 378px -->
+    <canvas id="labelCanvas" width="567" height="378" style="display:none;"></canvas>
+
+    <!-- Navbar -->
+    <nav class="bg-white dark:bg-slate-800 shadow-sm border-b border-gray-200 dark:border-slate-700 transition-colors duration-300 relative z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-20 items-center">
+                <div class="flex items-center">
+                    <img src="logo.png" alt="Logo" class="h-12 object-contain mr-4">
+                    <div class="hidden md:block">
+                        <h1 class="text-xl font-bold text-slate-800 dark:text-white">Generador de Configuraciones</h1>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Sistema Dual Band v6.0 (Texto Grande)</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button id="themeToggle" class="p-2 rounded-lg bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-yellow-400"><i class="fas fa-moon dark:hidden"></i><i class="fas fa-sun hidden dark:inline"></i></button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 relative z-0">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Instrucciones -->
+            <div class="lg:col-span-1">
+                <div class="bg-white dark:bg-slate-800 rounded-xl shadow-md p-6 sticky top-6 border-l-4 border-blue-600 transition-colors duration-300">
+                    <h2 class="text-lg font-bold text-slate-800 dark:text-white mb-4"><i class="fas fa-network-wired text-blue-600 mr-2"></i> Configuración Dual</h2>
+                    <ul class="space-y-4 text-sm text-slate-600 dark:text-slate-300">
+                        <li class="flex items-start"><i class="fas fa-file-code text-gray-500 mt-1 mr-2"></i> <span><strong>Carga XML:</strong> Arrastra tu archivo base.</span></li>
+                        <li class="flex items-start"><i class="fas fa-wifi text-blue-500 mt-1 mr-2"></i> <span><strong>Red 2.4GHz:</strong> Etiqueta Izquierda.</span></li>
+                        <li class="flex items-start"><i class="fas fa-wifi text-purple-500 mt-1 mr-2"></i> <span><strong>Red 5GHz:</strong> Etiqueta Derecha.</span></li>
+                    </ul>
+                    
+                    <div class="mt-6 p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700 rounded-lg">
+                        <h3 class="text-sm font-bold text-yellow-800 dark:text-yellow-400 mb-1"><i class="fas fa-shield-alt mr-1"></i> Reglas WiFi</h3>
+                        <p class="text-xs text-yellow-700 dark:text-yellow-300">8 a 12 caracteres. Letras y números obligatorios.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Herramienta -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Carga -->
+                <div class="bg-white dark:bg-slate-800 rounded-xl shadow-md p-8 transition-colors duration-300">
+                    <h2 class="text-lg font-bold text-slate-800 dark:text-white mb-4">Paso 1: Cargar Archivo XML</h2>
+                    <div id="dropZone" class="drag-area rounded-xl p-8 text-center cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/50 group">
+                        <input type="file" id="fileInput" accept=".xml" class="hidden">
+                        <div class="transform transition group-hover:-translate-y-1 duration-300">
+                            <i class="fas fa-file-import text-5xl text-slate-300 dark:text-slate-600 group-hover:text-blue-500 mb-3 transition-colors"></i>
+                            <p class="text-slate-600 dark:text-slate-300 font-medium text-lg">Haga clic o arrastre el archivo XML aquí</p>
+                        </div>
+                        <p id="fileName" class="text-blue-600 dark:text-blue-400 font-bold mt-4 hidden bg-blue-50 dark:bg-slate-700 inline-block px-4 py-2 rounded-lg border border-blue-100 shadow-sm animate-fade-in"></p>
+                    </div>
+                </div>
+
+                <!-- Edición (Oculto hasta cargar) -->
+                <div id="editorSection" class="hidden animate-fade-in space-y-6">
+                    
+                    <!-- PPPoE -->
+                    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-md p-6 border-t-4 border-indigo-500">
+                        <h3 class="font-bold text-indigo-700 dark:text-indigo-400 mb-4"><i class="fas fa-globe mr-2"></i> Datos PPPoE</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Usuario</label><input type="text" id="pppoeUser" class="w-full px-4 py-2 border rounded-lg bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600 focus:ring-2 focus:ring-indigo-500 outline-none"></div>
+                            <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Contraseña</label><input type="text" id="pppoePass" class="w-full px-4 py-2 border rounded-lg bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600 focus:ring-2 focus:ring-indigo-500 outline-none"></div>
+                        </div>
+                    </div>
+
+                    <!-- WiFi 2.4 -->
+                    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-md p-6 border-t-4 border-blue-500">
+                        <h3 class="font-bold text-blue-700 dark:text-blue-400 mb-4"><i class="fas fa-wifi mr-2"></i> WiFi 2.4GHz (Largo Alcance)</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">SSID 2.4G</label><input type="text" id="ssid24" class="w-full px-4 py-2 border rounded-lg bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600 focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                            <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Contraseña 2.4G</label><input type="text" id="pass24" class="w-full px-4 py-2 border rounded-lg bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600 focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                        </div>
+                    </div>
+
+                    <!-- WiFi 5G -->
+                    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-md p-6 border-t-4 border-purple-500">
+                        <h3 class="font-bold text-purple-700 dark:text-purple-400 mb-4"><i class="fas fa-bolt mr-2"></i> WiFi 5GHz (Alta Velocidad)</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">SSID 5G</label><input type="text" id="ssid5" class="w-full px-4 py-2 border rounded-lg bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600 focus:ring-2 focus:ring-purple-500 outline-none"></div>
+                            <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Contraseña 5G</label><input type="text" id="pass5" class="w-full px-4 py-2 border rounded-lg bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600 focus:ring-2 focus:ring-purple-500 outline-none"></div>
+                        </div>
+                    </div>
+
+                    <button id="downloadBtn" class="w-full bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 text-white font-bold py-4 px-6 rounded-xl shadow-lg transform transition hover:scale-[1.01] flex items-center justify-center text-lg"><i class="fas fa-file-download mr-3"></i> Descargar XML y Etiquetas</button>
+                </div>
+            </div>
+        </div>
+        
+        <footer class="mt-12 mb-8 text-center border-t border-gray-200 dark:border-slate-700 pt-8"><p class="text-slate-500 text-sm font-semibold">&copy; 2025 CeltaTv - Soporte Técnico</p></footer>
+    </div>
+
+    <!-- DATOS XML SEGUROS -->
+    <!-- IMPORTANTE: PEGA TU XML COMPLETO DENTRO DE ESTAS ETIQUETAS SCRIPT -->
+    <script id="xmlData" type="text/xml">
+PEGAR_AQUI_TODO_EL_CONTENIDO_DE_TU_XML
+    </script>
+
+    <script>
+        // === HELPERS UI ===
+        const themeToggleBtn = document.getElementById('themeToggle');
+        const htmlElement = document.documentElement;
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) htmlElement.classList.add('dark');
+        themeToggleBtn.addEventListener('click', () => { htmlElement.classList.toggle('dark'); localStorage.theme = htmlElement.classList.contains('dark') ? 'dark' : 'light'; });
+        document.getElementById('pppoeUser').addEventListener('input', function() { document.getElementById('pppoePass').value = this.value; });
+
+        // === VARIABLES GLOBALES ===
+        let xmlContent = ""; 
+        let defaultValues = { pppoeUser: "" };
+
+        // === CARGA DE ARCHIVO ===
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const fileNameDisplay = document.getElementById('fileName');
+        const editorSection = document.getElementById('editorSection');
+
+        function getGoldenConfig() {
+            const scriptTag = document.getElementById('xmlData');
+            return scriptTag ? scriptTag.textContent.trim() : "";
+        }
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('active'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('active'));
+        dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.classList.remove('active'); if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; handleFile(); } });
+        fileInput.addEventListener('change', handleFile);
+
+        function handleFile() {
+            const file = fileInput.files[0];
+            if (!file) return;
+            fileNameDisplay.innerHTML = `<i class="fas fa-check mr-2"></i> Base cargada: ${file.name}`;
+            fileNameDisplay.classList.remove('hidden');
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                xmlContent = e.target.result;
+                parseAndFill(xmlContent);
+                editorSection.classList.remove('hidden');
+                setTimeout(() => editorSection.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+            };
+            reader.readAsText(file);
+        }
+
+        function unescapeXml(str) {
+            if (!str) return "";
+            return str.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+        }
+
+        // --- Lógica de Extracción Específica por Instancia ---
+        function extractFromBlock(xml, instanceId, key) {
+            const regexStart = new RegExp(`<WLANConfigurationInstance[^>]*InstanceID="${instanceId}"`, 'i');
+            const startMatch = xml.match(regexStart);
+            if (!startMatch) return "";
+            
+            const startIndex = startMatch.index;
+            const endIndex = xml.indexOf('</WLANConfigurationInstance>', startIndex);
+            if (endIndex === -1) return "";
+            
+            const block = xml.substring(startIndex, endIndex);
+            
+            const regexAttr = new RegExp(`${key}="([^"]+)"`);
+            const matchAttr = block.match(regexAttr);
+            
+            if (!matchAttr && key === "PreSharedKey") {
+                 const regexSub = /PreSharedKey="([^"]+)"/;
+                 const matchSub = block.match(regexSub);
+                 return matchSub ? unescapeXml(matchSub[1]) : "";
+            }
+            
+            if (!matchAttr) return "";
+            return unescapeXml(matchAttr[1]);
+        }
+
+        function parseAndFill(xml) {
+            document.getElementById('ssid24').value = extractFromBlock(xml, "1", "SSID");
+            let key24 = extractFromBlock(xml, "1", "PreSharedKey");
+            if(key24 && !key24.startsWith("$")) document.getElementById('pass24').value = key24;
+
+            document.getElementById('ssid5').value = extractFromBlock(xml, "5", "SSID");
+            let key5 = extractFromBlock(xml, "5", "PreSharedKey");
+            if(key5 && !key5.startsWith("$")) document.getElementById('pass5').value = key5;
+
+            let pppoe = "";
+            const pppMatch = xml.match(/<WANPPPConnection[^>]*Username="([^"]+)"/);
+            if (pppMatch) pppoe = unescapeXml(pppMatch[1]);
+            
+            document.getElementById('pppoeUser').value = pppoe;
+            defaultValues.pppoeUser = pppoe; 
+
+            const pppPassMatch = xml.match(/<WANPPPConnection[^>]*Password="([^"]+)"/);
+            if (pppPassMatch && !pppPassMatch[1].startsWith("$")) document.getElementById('pppoePass').value = unescapeXml(pppPassMatch[1]);
+        }
+
+        // --- Validación de Seguridad ---
+        function validatePass(pass, label) {
+            if (pass.length < 8 || pass.length > 12) return `La contraseña ${label} debe tener entre 8 y 12 caracteres.`;
+            if (!/[a-zA-Z]/.test(pass) || !/[0-9]/.test(pass)) return `La contraseña ${label} debe mezclar letras y números.`;
+            return null;
+        }
+
+        // --- FUNCIÓN INTELIGENTE DE REEMPLAZO ---
+        function updateWlanInstance(fullXml, instanceId, newSsid, newPass) {
+            const regexStart = new RegExp(`<WLANConfigurationInstance[^>]*InstanceID="${instanceId}"`);
+            const startMatch = fullXml.match(regexStart);
+            if (!startMatch) return fullXml; 
+            
+            const startIndex = startMatch.index;
+            const closeTag = "</WLANConfigurationInstance>";
+            const endIndex = fullXml.indexOf(closeTag, startIndex);
+            if (endIndex === -1) return fullXml;
+            
+            const fullEndIndex = endIndex + closeTag.length;
+            let block = fullXml.substring(startIndex, fullEndIndex);
+            
+            if (newSsid) block = block.replace(/SSID="[^"]*"/, `SSID="${newSsid}"`);
+            if (newPass) block = block.replace(/PreSharedKey="[^"]*"/g, `PreSharedKey="${newPass}"`);
+            
+            return fullXml.substring(0, startIndex) + block + fullXml.substring(fullEndIndex);
+        }
+
+        // === GENERACIÓN Y DESCARGA ===
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            if (!xmlContent) {
+                alert("Por favor carga un archivo XML primero.");
+                return;
+            }
+
+            const data = {
+                ssid24: document.getElementById('ssid24').value,
+                pass24: document.getElementById('pass24').value,
+                ssid5: document.getElementById('ssid5').value,
+                pass5: document.getElementById('pass5').value,
+                user: document.getElementById('pppoeUser').value,
+                pass: document.getElementById('pppoePass').value
+            };
+
+            const err24 = validatePass(data.pass24, "2.4GHz");
+            if (err24) { alert(err24); return; }
+            const err5 = validatePass(data.pass5, "5GHz");
+            if (err5) { alert(err5); return; }
+
+            const overlay = document.getElementById('successOverlay');
+            overlay.classList.remove('hidden'); void overlay.offsetWidth; overlay.classList.remove('opacity-0');
+
+            let newXml = xmlContent;
+
+            newXml = updateWlanInstance(newXml, "1", data.ssid24, data.pass24);
+            newXml = updateWlanInstance(newXml, "5", data.ssid5, data.pass5);
+
+            if (data.user) {
+                if (newXml.includes("WANPPPConnection")) {
+                    newXml = newXml.replace(/(<WANPPPConnection[^>]*Username=")([^"]+)(")/g, `$1${data.user}$3`);
+                } else if (defaultValues.pppoeUser) {
+                    newXml = newXml.replaceAll(defaultValues.pppoeUser, data.user);
+                }
+            }
+            if (data.pass) newXml = newXml.replace(/(<WANPPPConnection[^>]*Password=")([^"]+)(")/g, `$1${data.pass}$3`);
+
+            let fName = data.user && data.user.trim() !== "" ? `${data.user.trim()}.xml` : "Config_Nueva.xml";
+            
+            setTimeout(() => { downloadFile(newXml, fName); }, 1500);
+            setTimeout(() => { overlay.classList.add('opacity-0'); setTimeout(() => { overlay.classList.add('hidden'); openQrModal(); }, 500); }, 3000);
+        });
+
+        function downloadFile(content, fileName) {
+            const blob = new Blob([content], { type: 'text/xml' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = fileName;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        }
+
+        // === LOGICA QR Y PREVIEW ===
+        function openQrModal() { document.getElementById('qrModal').classList.remove('hidden'); }
+        function closeQrModal() { document.getElementById('qrModal').classList.add('hidden'); }
+        function openPreviewModal() { document.getElementById('previewModal').classList.remove('hidden'); }
+        function closePreviewModal() { document.getElementById('previewModal').classList.add('hidden'); }
+
+        // --- Generar Vista HTML (15x10 Horizontal - Text BIG) ---
+        function generateHtmlLayout() {
+            const qrHtml24 = document.getElementById('qrContainer24').innerHTML;
+            const qrHtml5 = document.getElementById('qrContainer5').innerHTML;
+            
+            const ssid24 = document.getElementById('ssid24').value;
+            const pass24 = document.getElementById('pass24').value;
+            const ssid5 = document.getElementById('ssid5').value;
+            const pass5 = document.getElementById('pass5').value;
+
+            // Función para crear una mitad (Izquierda o Derecha) - 7.5cm x 10cm
+            const createLabel = (title, ssid, pass, qrCode) => `
+                <div style="width: 7.5cm; height: 10cm; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: Arial, sans-serif; box-sizing: border-box; padding: 0.1cm; position: relative;">
+                    <!-- QR Arriba, Tamaño normal para dejar lugar al texto -->
+                    <div style="width: 100%; display: flex; justify-content: center; align-items: center; margin-bottom: 2px;">
+                        <div style="transform: scale(0.9); transform-origin: center bottom;">
+                            ${qrCode}
+                        </div>
+                    </div>
+                    
+                    <!-- Textos Abajo - FUENTES GIGANTES -->
+                    <div style="width: 100%; text-align: center; line-height: 1.1; margin-top: 5px;">
+                         <img src="logoqr.png" style="height: 0.6cm; object-fit: contain; margin-bottom: 2px; display: block; margin-left: auto; margin-right: auto;" onerror="this.style.display='none'">
+                        
+                        <p style="margin: 0; font-size: 10px; color: #555; margin-bottom: 2px;">${title}</p>
+                        
+                        <p style="margin: 0; font-weight: bold; font-size: 12px; color: #000;">RED:</p>
+                        <p style="margin: 0 0 4px 0; font-size: 19px; font-weight: bold; color: #000; word-break: break-all;">${ssid}</p>
+                        
+                        <p style="margin: 0; font-weight: bold; font-size: 12px; color: #000;">CLAVE:</p>
+                        <p style="margin: 0; font-size: 21px; font-weight: bold; color: #000; word-break: break-all;">${pass}</p>
+                    </div>
+                </div>
+            `;
+
+            return `
+                <div style="width: 15cm; height: 10cm; background: white; position: relative; display: flex; flex-direction: row;">
+                    ${createLabel("2.4GHz", ssid24, pass24, qrHtml24)}
+                    <!-- Línea de corte vertical -->
+                    <div style="position: absolute; top: 0.5cm; bottom: 0.5cm; left: 7.5cm; width: 0; border-left: 2px dashed #999;"></div>
+                    ${createLabel("5GHz", ssid5, pass5, qrHtml5)}
+                </div>
+            `;
+        }
+
+        function printHtmlLayout() {
+            const contentHtml = generateHtmlLayout();
+            const printWin = window.open('', '', 'width=650,height=450');
+            printWin.document.write(`<html><head><style>@page { size: 15cm 10cm; margin: 0; } body { margin: 0; padding: 0; } img { max-width: 100%; height: auto; }</style></head><body>${contentHtml}<script>window.onload=function(){window.print();setTimeout(()=>{window.close();},1000);};<\/script></body></html>`);
+            printWin.document.close();
+        }
+
+        function generateAndDownloadQR() {
+            const ssid24 = document.getElementById('ssid24').value;
+            const pass24 = document.getElementById('pass24').value;
+            const ssid5 = document.getElementById('ssid5').value;
+            const pass5 = document.getElementById('pass5').value;
+
+            // Generar QRs (Size 130 normal)
+            const qrStr24 = `WIFI:T:WPA;S:${ssid24};P:${pass24};;`;
+            const c24 = document.getElementById('qrContainer24'); c24.innerHTML = '';
+            new QRCode(c24, { text: qrStr24, width: 130, height: 130, correctLevel : QRCode.CorrectLevel.L });
+
+            // Generar QR 5
+            const qrStr5 = `WIFI:T:WPA;S:${ssid5};P:${pass5};;`;
+            const c5 = document.getElementById('qrContainer5'); c5.innerHTML = '';
+            new QRCode(c5, { text: qrStr5, width: 130, height: 130, correctLevel : QRCode.CorrectLevel.L });
+
+            setTimeout(() => {
+                const htmlPreview = document.getElementById('htmlPreview');
+                htmlPreview.innerHTML = generateHtmlLayout();
+                htmlPreview.classList.remove('hidden'); htmlPreview.classList.add('flex');
+                
+                closeQrModal(); openPreviewModal();
+
+                // Canvas Draw (15x10 Horizontal)
+                const img24 = c24.querySelector('img');
+                const img5 = c5.querySelector('img');
+                
+                if(img24 && img5) {
+                    const canvas = document.getElementById('labelCanvas');
+                    const ctx = canvas.getContext('2d');
+                    // 15cm x 10cm @ 96 DPI -> 567 x 378 px
+                    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, 567, 378);
+
+                    const logoImg = new Image();
+                    logoImg.src = 'logoqr.png';
+                    
+                    logoImg.onload = () => drawDualCanvas(ctx, logoImg, img24, img5, ssid24, pass24, ssid5, pass5);
+                    logoImg.onerror = () => drawDualCanvas(ctx, null, img24, img5, ssid24, pass24, ssid5, pass5);
+                }
+            }, 300);
+        }
+
+        function drawDualCanvas(ctx, logo, qr24, qr5, s24, p24, s5, p5) {
+            // 15cm x 10cm (Horizontal)
+            const W_TOTAL = 567; 
+            const H = 378;
+            const W_HALF = W_TOTAL / 2; // 283.5
+            
+            const drawHalf = (offsetX, title, qr, ssid, pass) => {
+                const centerX = offsetX + (W_HALF / 2);
+                
+                // Diseño Vertical dentro de la mitad (QR Arriba, Texto Abajo)
+                
+                // QR (Y ~ 10-140)
+                ctx.drawImage(qr, centerX - 65, 10, 130, 130); 
+                
+                // Textos Abajo
+                const textYStart = 160;
+                let currentY = textYStart;
+
+                if (logo) {
+                    const lW = 70; const ratio = logo.height / logo.width;
+                    ctx.drawImage(logo, centerX - lW/2, currentY, lW, lW * ratio);
+                    currentY += 30;
+                } else {
+                    ctx.fillStyle = "#000"; ctx.font = "bold 14px Arial"; ctx.textAlign = "center"; 
+                    ctx.fillText("CELTA TV", centerX, currentY + 14);
+                    currentY += 20;
+                }
+                
+                ctx.fillStyle = "#555"; ctx.font = "10px Arial"; ctx.textAlign = "center";
+                ctx.fillText(title, centerX, currentY);
+                currentY += 18;
+                
+                ctx.fillStyle = "#000"; 
+                ctx.font = "bold 13px Arial"; ctx.fillText("RED:", centerX, currentY);
+                currentY += 22;
+                // TEXTO GRANDE SSID
+                ctx.font = "bold 20px Arial"; ctx.fillText(ssid, centerX, currentY);
+                currentY += 25;
+                
+                ctx.font = "bold 13px Arial"; ctx.fillText("CLAVE:", centerX, currentY);
+                currentY += 22;
+                // TEXTO GRANDE PASS
+                ctx.font = "bold 22px Arial"; ctx.fillText(pass, centerX, currentY);
+            };
+
+            // Dibujar Izquierda (2.4)
+            drawHalf(0, "2.4GHz", qr24, s24, p24);
+            
+            // Línea de corte Vertical
+            ctx.beginPath(); ctx.setLineDash([10, 10]); 
+            ctx.moveTo(W_HALF, 20); ctx.lineTo(W_HALF, H - 20);
+            ctx.strokeStyle = '#999'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); 
+
+            // Dibujar Derecha (5)
+            drawHalf(W_HALF, "5GHz", qr5, s5, p5);
+        }
+
+        function downloadPngImage() {
+            const canvas = document.getElementById('labelCanvas');
+            const ssid = document.getElementById('ssid24').value;
+            try {
+                const a = document.createElement('a');
+                a.href = canvas.toDataURL("image/png"); 
+                a.download = `Etiqueta_Dual_TextXL_${ssid}.png`;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            } catch (e) { alert("Error descargar PNG. Use 'Imprimir'."); }
+        }
+    </script>
+</body>
+</html>
